@@ -11,7 +11,7 @@ public interface IOrderStore
     Task<bool> IsAdminAsync(int userId, CancellationToken ct);
     Task<bool> IsAccountAsync(int userId, CancellationToken ct);
     Task<List<Product>> CartProductsAsync(int[] ids, CancellationToken ct);
-    Task<List<OrderSummaryDto>> ListAsync(string? search, string? phone, CancellationToken ct);
+    Task<List<OrderSummaryDto>> ListAsync(string? search, string? phone, CancellationToken ct, int? userId = null);
     Task<OrderSummaryDto?> ReadAsync(int id, int actorId, bool admin, CancellationToken ct);
     Task<IOrderTransaction> BeginAsync(CancellationToken ct);
     Task<Product?> LockProductAsync(int id, CancellationToken ct);

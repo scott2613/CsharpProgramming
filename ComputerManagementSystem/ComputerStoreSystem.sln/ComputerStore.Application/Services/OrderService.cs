@@ -61,24 +61,21 @@ public sealed class OrderService(IOrderStore store) : IOrderService
         var address = (!string.IsNullOrWhiteSpace(request.DeliveryAddress)
             ? request.DeliveryAddress : request.CustomerAddress)?.Trim();
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(phone) ||
-            string.IsNullOrWhiteSpace(address) || address.Length > 255)
-            throw new OrderOperationException("Vui lòng nhập đủ họ tên, số điện thoại và địa chỉ (tối đa 255 ký tự).");
+            string.IsNullOrWhiteSpace(address) || address.Length > OrderRules.DeliveryAddressMaxLength)
+            throw new OrderOperationException("Vui lòng nhập đủ họ tên, số điện thoại và địa chỉ (tối đa 500 ký tự).");
         var method = request.PaymentMethod?.Trim().ToUpperInvariant();
-        var payment = method switch
-        {
-            "COD" => "Thanh toán khi nhận hàng (COD)",
-            "BANKING" => "Chuyển khoản - chờ nhân viên xác nhận",
-            _ => throw new OrderOperationException("Phương thức này chưa được hỗ trợ. Hãy chọn COD hoặc chuyển khoản.")
-        };
+        if (method is not (PaymentMethods.Cod or PaymentMethods.Banking))
+            throw new OrderOperationException("Phương thức này chưa được hỗ trợ. Hãy chọn COD hoặc chuyển khoản.");
 
         var order = new Order
         {
             UserId = actorId,
             CustomerName = name,
             CustomerPhone = phone,
-            DeliveryAddress = $"{address} [PTTT: {payment}]",
-            // Giữ cách hiển thị giờ Việt Nam của dữ liệu cũ; chưa đổi quy ước toàn DB.
-            OrderDate = DateTime.UtcNow.AddHours(7),
+            DeliveryAddress = address,
+            PaymentMethod = method!,
+            // Same Vietnam business clock as Core and the SQL default.
+            OrderDate = StoreTime.Now,
             Status = OrderStatuses.Pending
         };
         foreach (var line in lines)
@@ -115,13 +112,16 @@ public sealed class OrderService(IOrderStore store) : IOrderService
             OrderDate = order.OrderDate,
             CustomerName = name,
             CustomerPhone = phone,
-            DeliveryAddress = order.DeliveryAddress
+            DeliveryAddress = order.DeliveryAddress,
+            PaymentMethod = order.PaymentMethod
         };
     }
-    public async Task<List<OrderSummaryDto>> ListAsync(int actorId, string? search, string? phone, CancellationToken ct)
+    public async Task<List<OrderSummaryDto>> ListAsync(int actorId, string? search, string? phone, CancellationToken ct, int? userId = null)
     {
         await AdminAsync(actorId, ct);
-        return await store.ListAsync(search, phone, ct);
+        if (userId.HasValue && userId.Value <= 0)
+            throw new OrderOperationException("Mã tài khoản không hợp lệ.");
+        return await store.ListAsync(search, phone, ct, userId);
     }
     public async Task<OrderSummaryDto> GetAsync(int actorId, int id, CancellationToken ct)
     {
@@ -155,7 +155,7 @@ public sealed class OrderService(IOrderStore store) : IOrderService
             ?? throw new OrderOperationException("Không tìm thấy đơn hàng.", 404);
         var current = OrderStatuses.Normalize(order.Status);
         if (!OrderStatuses.CanMove(current, next))
-            throw new OrderOperationException($"Không thể chuyển từ '{order.Status}' sang '{next}'. Đơn đã hủy/hoàn thành không được mở lại.", 409);
+            throw new OrderOperationException($"Không thể chuyển từ '{order.Status}' sang '{next}'. Chỉ chuyển từng bước; không hủy đơn đang giao hoặc mở lại đơn đã kết thúc.", 409);
         if (next == OrderStatuses.Cancelled && current != OrderStatuses.Cancelled)
             await RestoreStockAsync(order, ct);
         order.Status = next;
@@ -209,10 +209,8 @@ public sealed class OrderService(IOrderStore store) : IOrderService
         var order = await store.LockOrderAsync(id, ct)
             ?? throw new OrderOperationException("Không tìm thấy đơn hàng.", 404);
         var status = OrderStatuses.Normalize(order.Status);
-        if (status == OrderStatuses.Completed)
-            throw new OrderOperationException("Giữ đơn đã hoàn thành để đối chiếu lịch sử bán hàng.", 409);
-        if (status is not (OrderStatuses.Pending or OrderStatuses.Confirmed or OrderStatuses.Shipping or OrderStatuses.Cancelled))
-            throw new OrderOperationException("Trạng thái cũ chưa được nhận diện; cần kiểm tra trước khi xóa.", 409);
+        if (!OrderRules.CanDelete(status))
+            throw new OrderOperationException("Chỉ xóa đơn chờ xử lý, đã xác nhận hoặc đã hủy; giữ đơn đang giao/hoàn thành để đối chiếu.", 409);
         if (status != OrderStatuses.Cancelled) await RestoreStockAsync(order, ct);
         store.Delete(order);
         await store.SaveAsync(ct);
