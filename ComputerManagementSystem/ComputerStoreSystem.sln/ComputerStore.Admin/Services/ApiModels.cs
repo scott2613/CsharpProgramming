@@ -10,6 +10,8 @@ public class OrderDto
         public string CustomerPhone { get; set; } = string.Empty;
         public string DeliveryAddress { get; set; } = string.Empty;
         public string CustomerAddress { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = "UNKNOWN";
+        public string PaymentMethodDisplay => ComputerStore.Core.Entities.PaymentMethods.Display(PaymentMethod);
         public DateTime OrderDate { get; set; }
         public decimal TotalAmount { get; set; }
         public string Status { get; set; } = string.Empty;

@@ -222,8 +222,8 @@ namespace ComputerStore.Admin.Services
             var result = await GetOrdersAsync(CancellationToken.None);
             ShowLegacyOrderError(); return result;
         }
-        public async Task<List<OrderDto>> GetOrdersAsync(CancellationToken ct) =>
-            await ReadOrderJsonAsync<List<OrderDto>>("orders", ct) ?? new List<OrderDto>();
+        public async Task<List<OrderDto>> GetOrdersAsync(CancellationToken ct, int? userId = null) =>
+            await ReadOrderJsonAsync<List<OrderDto>>(userId.HasValue ? $"orders?userId={userId.Value}" : "orders", ct) ?? new List<OrderDto>();
 
         public Task<OrderDto?> GetOrderAsync(int orderId, CancellationToken ct = default) =>
             ReadOrderJsonAsync<OrderDto>($"orders/{orderId}", ct);

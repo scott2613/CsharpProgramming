@@ -54,7 +54,7 @@ public partial class MainForm : Form
             Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = AdminTheme.Accent
         });
         AddMenu("dashboard", "DASHBOARD", async () => await ShowDashboardAsync());
-        AddMenu("orders", "QUẢN LÝ ĐƠN HÀNG", () => { ShowOrders(); return Task.CompletedTask; });
+        AddMenu("orders", "QUẢN LÝ ĐƠN HÀNG", async () => await ShowOrdersAsync(null, null));
         AddMenu("products", "QUẢN LÝ SẢN PHẨM", () => { ShowProducts(); return Task.CompletedTask; });
         AddMenu("users", "QUẢN LÝ TÀI KHOẢN", () => { ShowUsers(); return Task.CompletedTask; });
         var logout = MenuButton("ĐĂNG XUẤT");
@@ -116,7 +116,7 @@ public partial class MainForm : Form
         return page;
     }
 
-    private async Task ShowOrdersAsync(int? orderId, string? customerFilter)
+    private async Task ShowOrdersAsync(int? orderId, string? customerFilter, int? userId = null)
     {
         // Khởi tạo bằng bộ lọc cần đến; các lần sau dùng lại trang để giữ trạng thái nhập.
         if (!_pages.ContainsKey("orders"))
@@ -124,10 +124,11 @@ public partial class MainForm : Form
             var created = GetPage("orders", () => orderId.HasValue
                 ? new OrderManagementForm(orderId.Value) : new OrderManagementForm(customerFilter));
             ActivatePage("orders", created);
+            if (userId.HasValue) await created.NavigateAsync(null, null, userId);
             return;
         }
         var page = ShowOrders();
-        await page.NavigateAsync(orderId, customerFilter);
+        await page.NavigateAsync(orderId, customerFilter, userId);
     }
 
     private ProductManagementForm ShowProducts()
@@ -159,7 +160,7 @@ public partial class MainForm : Form
         var page = GetPage("users", () =>
         {
             var form = new UserManagementForm();
-            form.OpenOrdersRequested += async filter => await ShowOrdersAsync(null, filter);
+            form.OpenOrdersRequested += async userId => await ShowOrdersAsync(null, null, userId);
             return form;
         });
         ActivatePage("users", page);

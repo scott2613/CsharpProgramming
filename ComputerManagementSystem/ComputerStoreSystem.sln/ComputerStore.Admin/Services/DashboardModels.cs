@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace ComputerStore.Admin.Services;
@@ -26,3 +26,11 @@ public sealed class DashboardReport
 
 public sealed record DashboardValue(string Label, decimal Value);
 public sealed record DashboardBestSeller(int ProductId, string ProductName, long Quantity, decimal Revenue);
+
+public sealed class DashboardSnapshot
+{
+ public DashboardReport Report {get;set;} = new();
+ public List<ProductDto> LowStock {get;set;} = new();
+ public int CustomerCount {get;set;}
+ public DateTimeOffset LoadedAt {get;set;}
+}

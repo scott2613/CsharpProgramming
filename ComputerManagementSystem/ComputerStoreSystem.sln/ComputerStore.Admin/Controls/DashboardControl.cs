@@ -27,7 +27,7 @@ public sealed class DashboardControl : UserControl
     private readonly DataGridView _stock = CreateGrid();
     private readonly DataGridView _recent = CreateGrid();
     private readonly Label _stockTitle = new();
-    private DashboardData? _data;
+    private DashboardSnapshot? _data;
     private bool _busy;
     private bool _disposed;
     private bool _selectingPeriod;
@@ -161,7 +161,7 @@ public sealed class DashboardControl : UserControl
             }
         }
         finally { _selectingPeriod = false; }
-        RenderData();
+        _ = ReloadAsync();
     }
 
     private void DatesChanged()
@@ -170,21 +170,27 @@ public sealed class DashboardControl : UserControl
         _selectingPeriod = true;
         _period.SelectedIndex = 3;
         _selectingPeriod = false;
-        RenderData();
+        _ = ReloadAsync();
     }
 
     public async Task ReloadAsync()
     {
         if (_busy || IsDisposed) return;
+        if (_from.Value.Date > _to.Value.Date || (_to.Value.Date - _from.Value.Date).TotalDays > 365)
+        {
+            _body.Visible=false;
+            _message.Text="Chọn ngày bắt đầu trước hoặc bằng ngày kết thúc, tối đa 366 ngày.";
+            return;
+        }
         _busy = true;
         SetFiltersEnabled(false);
         _message.ForeColor = Color.Silver;
-        _message.Text = "Đang tải đơn hàng, sản phẩm và tài khoản…";
+        _message.Text = "Đang tải thống kê từ backend…";
         _refresh.Text = "Đang tải…";
         _body.Enabled = false;
         try
         {
-            var loaded = await _api.GetDashboardDataAsync(_requests.Token);
+            var loaded = await _api.GetDashboardDataAsync(_from.Value.Date, _to.Value.Date, _requests.Token);
             if (IsDisposed || _requests.IsCancellationRequested) return;
             _data = loaded;
             RenderData();
@@ -228,7 +234,7 @@ public sealed class DashboardControl : UserControl
             _message.Text = "Chọn ngày bắt đầu trước hoặc bằng ngày kết thúc, tối đa 366 ngày.";
             return;
         }
-        var report = DashboardCalculator.Calculate(_data, _from.Value, _to.Value);
+        var report = _data.Report;
         var money = report.Revenue.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " đ";
         _metrics[0].Text = money;
         _metrics[1].Text = report.OrderCount.ToString("N0");
@@ -237,8 +243,7 @@ public sealed class DashboardControl : UserControl
         _revenue.SetData(report.DailyRevenue);
         _statuses.SetData(report.OrderStatuses);
         _best.DataSource = report.BestSellers;
-        var stock = _data.Products.Where(product => product.StockQuantity <= 3)
-            .OrderBy(product => product.StockQuantity).ThenBy(product => product.ProductId).ToList();
+        var stock = _data.LowStock;
         _stock.DataSource = stock;
         _stockTitle.Text = "TỒN KHO HIỆN TẠI • " + stock.Count + " MẪU CẦN CHÚ Ý";
         _recent.DataSource = report.RecentOrders;

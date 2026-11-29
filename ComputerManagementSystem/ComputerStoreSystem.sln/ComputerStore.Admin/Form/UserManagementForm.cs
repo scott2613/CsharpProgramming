@@ -11,7 +11,7 @@ namespace ComputerStore.Admin
 {
     public partial class UserManagementForm : Form
     {
-        public event Action<string>? OpenOrdersRequested;
+        public event Action<int>? OpenOrdersRequested;
         private readonly ApiService _apiService;
         private List<UserDto> _userList = new();
         private int _selectedUserId = 0;
@@ -355,11 +355,7 @@ namespace ComputerStore.Admin
                 return;
             }
 
-            string filterKey = !string.IsNullOrEmpty(txtPhone.Text.Trim())
-                ? txtPhone.Text.Trim()
-                : (!string.IsNullOrEmpty(txtFullName.Text.Trim()) ? txtFullName.Text.Trim() : txtUsername.Text.Trim());
-
-            OpenOrdersRequested?.Invoke(filterKey);
+            OpenOrdersRequested?.Invoke(_selectedUserId);
         }
     }
 }

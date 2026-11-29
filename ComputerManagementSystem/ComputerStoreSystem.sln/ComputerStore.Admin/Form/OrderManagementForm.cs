@@ -23,6 +23,8 @@ namespace ComputerStore.Admin.Forms
         private bool _pendingNavigation;
         private int? _pendingOrderId;
         private string? _pendingCustomerFilter;
+        private int? _pendingUserId;
+        private int? _ownerUserId;
         private static readonly string[] Statuses =
             { "Chờ xử lý", "Đã xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy" };
 
@@ -43,24 +45,9 @@ namespace ComputerStore.Admin.Forms
             FormClosed += (_, _) => { _closed = true; _requests.Cancel(); };
             Disposed += (_, _) => { _closed = true; _requests.Cancel(); _requests.Dispose(); };
         }
-        private static string NormalizeStatus(string? status) => status?.Trim() switch
-        {
-            "Hoàn thành" => "Đã hoàn thành",
-            "Đang giao hàng" => "Đang giao",
-            var x => x ?? ""
-        };
+        private static string NormalizeStatus(string? status) => ComputerStore.Core.Entities.OrderRules.Normalize(status);
         private static bool IsActive(string status) => NormalizeStatus(status) is "Chờ xử lý" or "Đã xác nhận" or "Đang giao";
-        private static bool CanMove(string current, string next)
-        {
-            current = NormalizeStatus(current); next = NormalizeStatus(next);
-            return current == next || (current switch
-            {
-                "Chờ xử lý" => next is "Đã xác nhận" or "Đang giao" or "Đã hoàn thành" or "Đã hủy",
-                "Đã xác nhận" => next is "Đang giao" or "Đã hoàn thành" or "Đã hủy",
-                "Đang giao" => next is "Đã hoàn thành" or "Đã hủy",
-                _ => false
-            });
-        }
+        private static bool CanMove(string current, string next) => ComputerStore.Core.Entities.OrderRules.CanMove(current, next);
         private async void OrderManagementForm_Load(object sender, EventArgs e)
         {
             ApplyCyberDarkTheme();
@@ -126,7 +113,7 @@ namespace ComputerStore.Admin.Forms
                 NormalizeStatus(order!.Status) != cboNewStatus.SelectedItem.ToString();
             btnEditShipping.Enabled = canUse && active;
             btnDeleteOrder.Enabled = canUse && order != null &&
-                (active || NormalizeStatus(order.Status) == "Đã hủy");
+                ComputerStore.Core.Entities.OrderRules.CanDelete(order.Status);
             btnReload.Enabled = !_busy;
         }
         private void SetBusy(bool busy)
@@ -165,12 +152,12 @@ namespace ComputerStore.Admin.Forms
                 if (_pendingNavigation && !_closed && !IsDisposed)
                 {
                     _pendingNavigation = false;
-                    await NavigateAsync(_pendingOrderId, _pendingCustomerFilter);
+                    await NavigateAsync(_pendingOrderId, _pendingCustomerFilter, _pendingUserId);
                 }
             }
         }
         // Điều hướng nội bộ từ Dashboard/tài khoản: bỏ bộ lọc cũ trước khi chọn đơn.
-        internal async Task NavigateAsync(int? orderId, string? customerFilter)
+        internal async Task NavigateAsync(int? orderId, string? customerFilter, int? userId = null)
         {
             if (_closed || IsDisposed) return;
             if (!_ready || _busy)
@@ -178,11 +165,15 @@ namespace ComputerStore.Admin.Forms
                 _pendingNavigation = true;
                 _pendingOrderId = orderId;
                 _pendingCustomerFilter = customerFilter;
+                _pendingUserId = userId;
                 return;
             }
             _rendering = true;
             try
             {
+                _ownerUserId = userId;
+                Text = userId.HasValue ? $"BMTDStore - Đơn của tài khoản #{userId.Value}" : "BMTDStore - Quản lý đơn hàng";
+                txtSearchOrder.PlaceholderText = userId.HasValue ? $"Lọc tài khoản #{userId.Value}; bấm menu Đơn hàng để xem tất cả" : "Tên khách, SĐT, Mã đơn...";
                 txtSearchOrder.Text = customerFilter ?? "";
                 cboStatusFilter.SelectedIndex = 0;
             }
@@ -193,7 +184,7 @@ namespace ComputerStore.Admin.Forms
         private Task FetchOrdersAsync() => RunAsync(() => LoadOrdersCoreAsync(SelectedOrder()?.OrderId ?? _initialOrderId));
         private async Task LoadOrdersCoreAsync(int? keepId)
         {
-            var loaded = await _apiService.GetOrdersAsync(_requestToken);
+            var loaded = await _apiService.GetOrdersAsync(_requestToken, _ownerUserId);
             if (_closed || IsDisposed) return;
             if (_apiService.LastError != null)
             {
@@ -229,6 +220,7 @@ namespace ComputerStore.Admin.Forms
                     Mã_Đơn = o.OrderId,
                     Khách_Hàng = !string.IsNullOrWhiteSpace(o.CustomerName) ? o.CustomerName : "Khách vãng lai",
                     Số_Điện_Thoại = !string.IsNullOrWhiteSpace(o.CustomerPhone) ? o.CustomerPhone : "Chưa có",
+                    Thanh_Toán = o.PaymentMethodDisplay,
                     Địa_Chỉ = !string.IsNullOrWhiteSpace(o.FinalAddress) ? o.FinalAddress : "Chưa cập nhật địa chỉ",
                     Ngày_Đặt = o.OrderDate.ToString("dd/MM/yyyy HH:mm"),
                     Tổng_Tiền = o.TotalAmount.ToString("N0") + " đ",
@@ -435,8 +427,7 @@ namespace ComputerStore.Admin.Forms
                 var order = await LatestAsync(id);
                 if (order == null) return;
                 var status = NormalizeStatus(order.Status);
-                if (status == "Đã hoàn thành") { Notify("Giữ đơn đã hoàn thành để đối chiếu lịch sử bán hàng."); return; }
-                if (!IsActive(status) && status != "Đã hủy") { Notify("Trạng thái cũ chưa được nhận diện. Cần kiểm tra dữ liệu trước khi xóa."); return; }
+                if (!ComputerStore.Core.Entities.OrderRules.CanDelete(status)) { Notify("Không xóa đơn đang giao hoặc đã hoàn thành; giữ chứng từ để đối chiếu."); return; }
                 var extra = status == "Đã hủy" ? "Đơn đã hủy nên không hoàn kho thêm lần nữa." :
                     "Hệ thống sẽ hoàn trả số lượng máy tính trong đơn về kho.";
                 if (MessageBox.Show(this, $"Bạn có chắc muốn xóa vĩnh viễn đơn #{id}?\n" + extra,
