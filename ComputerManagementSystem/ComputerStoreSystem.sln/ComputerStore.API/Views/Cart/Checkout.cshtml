@@ -347,7 +347,7 @@
                     <label class="field-label">
                         <i class="bi bi-house-door-fill"></i> Địa chỉ giao hàng chi tiết:
                     </label>
-                    <textarea name="shippingAddress" maxlength="255" class="form-control-cyber" rows="3"
+                    <textarea name="shippingAddress" maxlength="500" class="form-control-cyber" rows="3"
                               placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố..." required>@(ViewBag.ShippingAddress as string ?? customer?.Address ?? "")</textarea>
                     <small class="field-hint">Ghi rõ số nhà, tòa chung cư, số phòng để việc giao máy được chuẩn xác.</small>
 
