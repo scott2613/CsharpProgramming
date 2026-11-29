@@ -12,8 +12,8 @@ public sealed class PlaceOrderRequest
 {
     [Required, StringLength(100)] public string CustomerName { get; set; } = "";
     [Required, Phone, StringLength(20)] public string CustomerPhone { get; set; } = "";
-    [StringLength(255)] public string? DeliveryAddress { get; set; }
-    [StringLength(255)] public string? CustomerAddress { get; set; }
+    [StringLength(ComputerStore.Core.Entities.OrderRules.DeliveryAddressMaxLength)] public string? DeliveryAddress { get; set; }
+    [StringLength(ComputerStore.Core.Entities.OrderRules.DeliveryAddressMaxLength)] public string? CustomerAddress { get; set; }
     public string PaymentMethod { get; set; } = "COD";
     // So sánh giá đã hiển thị với giá DB; không dùng làm giá thanh toán.
     public decimal? ExpectedTotal { get; set; }
@@ -29,7 +29,7 @@ public sealed class OrderShippingRequest
 {
     [StringLength(100)] public string? CustomerName { get; set; }
     [Phone, StringLength(20)] public string? CustomerPhone { get; set; }
-    [StringLength(500)] public string? DeliveryAddress { get; set; }
+    [StringLength(ComputerStore.Core.Entities.OrderRules.DeliveryAddressMaxLength)] public string? DeliveryAddress { get; set; }
 }
 public sealed class OrderSummaryDto
 {
@@ -38,6 +38,8 @@ public sealed class OrderSummaryDto
     public string CustomerName { get; set; } = "";
     public string CustomerPhone { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
+    public string PaymentMethod { get; set; } = "UNKNOWN";
+    public string PaymentMethodDisplay => ComputerStore.Core.Entities.PaymentMethods.Display(PaymentMethod);
     public string FinalAddress => DeliveryAddress;
     public DateTime OrderDate { get; set; }
     public decimal TotalAmount { get; set; }
@@ -54,24 +56,14 @@ public sealed class OrderLineDto
     public decimal UnitPrice { get; set; }
     public decimal TotalPrice => UnitPrice * Quantity;
 }
+// Compatibility facade; Core rules are shared with WinForms.
 public static class OrderStatuses
 {
-    public const string Pending = "Chờ xử lý";
-    public const string Confirmed = "Đã xác nhận";
-    public const string Shipping = "Đang giao";
-    public const string Completed = "Đã hoàn thành";
-    public const string Cancelled = "Đã hủy";
-    public static string Normalize(string? value) => value?.Trim() switch
-    {
-        "Hoàn thành" => Completed,
-        "Đang giao hàng" => Shipping,
-        var x => x ?? ""
-    };
-    public static bool CanMove(string current, string next) => current == next || (current switch
-    {
-        Pending => next is Confirmed or Shipping or Completed or Cancelled,
-        Confirmed => next is Shipping or Completed or Cancelled,
-        Shipping => next is Completed or Cancelled,
-        _ => false
-    });
+    public const string Pending = ComputerStore.Core.Entities.OrderRules.Pending;
+    public const string Confirmed = ComputerStore.Core.Entities.OrderRules.Confirmed;
+    public const string Shipping = ComputerStore.Core.Entities.OrderRules.Shipping;
+    public const string Completed = ComputerStore.Core.Entities.OrderRules.Completed;
+    public const string Cancelled = ComputerStore.Core.Entities.OrderRules.Cancelled;
+    public static string Normalize(string? value) => ComputerStore.Core.Entities.OrderRules.Normalize(value);
+    public static bool CanMove(string current, string next) => ComputerStore.Core.Entities.OrderRules.CanMove(current, next);
 }
