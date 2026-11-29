@@ -31,34 +31,42 @@ namespace ComputerStore.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CategoryId"));
 
                     b.Property<string>("Description")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.HasKey("CategoryId");
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", (string)null);
 
                     b.HasData(
                         new
                         {
                             CategoryId = 1,
-                            Description = "Máy tính xách tay cấu hình cao chơi game",
-                            Name = "Laptop Gaming"
+                            Description = "Máy tính xách tay",
+                            Name = "Laptop"
                         },
                         new
                         {
                             CategoryId = 2,
-                            Description = "Máy tính mỏng nhẹ pin trâu cho học tập và văn phòng",
-                            Name = "Laptop Văn Phòng"
+                            Description = "Máy tính để bàn",
+                            Name = "PC"
                         },
                         new
                         {
                             CategoryId = 3,
-                            Description = "CPU, RAM, VGA, Ổ cứng, Nguồn...",
-                            Name = "Linh Kiện Máy Tính"
+                            Description = "Máy tính tích hợp màn hình",
+                            Name = "All-in-One"
+                        },
+                        new
+                        {
+                            CategoryId = 4,
+                            Description = "Máy tính nhỏ gọn",
+                            Name = "Mini PC"
                         });
                 });
 
@@ -72,29 +80,54 @@ namespace ComputerStore.Infrastructure.Migrations
 
                     b.Property<string>("CustomerName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("CustomerPhone")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("DeliveryAddress")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime>("OrderDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(7)")
+                        .HasDefaultValueSql("DATEADD(HOUR, 7, SYSUTCDATETIME())");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("UNKNOWN");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Chờ xử lý");
 
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
                     b.HasKey("OrderId");
 
-                    b.ToTable("Orders");
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Orders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_PaymentMethod", "[PaymentMethod] COLLATE Latin1_General_100_BIN2 IN(N'COD',N'BANKING',N'UNKNOWN')");
+
+                            t.HasCheckConstraint("CK_Orders_Total_Nonnegative", "[TotalAmount] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ComputerStore.Core.Entities.OrderDetail", b =>
@@ -123,7 +156,12 @@ namespace ComputerStore.Infrastructure.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("OrderDetails");
+                    b.ToTable("OrderDetails", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderDetails_PositiveQuantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_OrderDetails_UnitPrice_Nonnegative", "[UnitPrice] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ComputerStore.Core.Entities.Product", b =>
@@ -138,11 +176,13 @@ namespace ComputerStore.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("ImageUrl")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
@@ -151,13 +191,34 @@ namespace ComputerStore.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("StockQuantity")
-                        .HasColumnType("int");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
 
                     b.HasKey("ProductId");
 
                     b.HasIndex("CategoryId");
 
-                    b.ToTable("Products");
+                    b.ToTable("Products", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_Price_Nonnegative", "[Price] >= 0");
+
+                            t.HasCheckConstraint("CK_Products_Stock_Nonnegative", "[StockQuantity] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ComputerStore.Core.Entities.ProductImage", b =>
+                {
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("JpegBytes")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductImages", (string)null);
                 });
 
             modelBuilder.Entity("ComputerStore.Core.Entities.Role", b =>
@@ -170,11 +231,12 @@ namespace ComputerStore.Infrastructure.Migrations
 
                     b.Property<string>("RoleName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("RoleId");
 
-                    b.ToTable("Roles");
+                    b.ToTable("Roles", (string)null);
 
                     b.HasData(
                         new
@@ -189,6 +251,27 @@ namespace ComputerStore.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ComputerStore.Core.Entities.ShoppingCartItem", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "ProductId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ShoppingCartItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ShoppingCartItems_Quantity", "[Quantity] BETWEEN 1 AND 999");
+                        });
+                });
+
             modelBuilder.Entity("ComputerStore.Core.Entities.User", b =>
                 {
                     b.Property<int>("UserId")
@@ -197,32 +280,65 @@ namespace ComputerStore.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("UserId"));
 
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Email")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
 
                     b.Property<string>("PhoneNumber")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<int>("RoleId")
                         .HasColumnType("int");
 
                     b.Property<string>("Username")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.HasKey("UserId");
 
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasFilter("[Email] IS NOT NULL");
+
+                    b.HasIndex("PhoneNumber")
+                        .IsUnique()
+                        .HasFilter("[PhoneNumber] IS NOT NULL");
+
                     b.HasIndex("RoleId");
 
-                    b.ToTable("Users");
+                    b.HasIndex("Username")
+                        .IsUnique();
+
+                    b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("ComputerStore.Core.Entities.Order", b =>
+                {
+                    b.HasOne("ComputerStore.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ComputerStore.Core.Entities.OrderDetail", b =>
@@ -236,7 +352,7 @@ namespace ComputerStore.Infrastructure.Migrations
                     b.HasOne("ComputerStore.Core.Entities.Product", "Product")
                         .WithMany("OrderDetails")
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");
@@ -249,10 +365,34 @@ namespace ComputerStore.Infrastructure.Migrations
                     b.HasOne("ComputerStore.Core.Entities.Category", "Category")
                         .WithMany("Products")
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("ComputerStore.Core.Entities.ProductImage", b =>
+                {
+                    b.HasOne("ComputerStore.Core.Entities.Product", null)
+                        .WithOne()
+                        .HasForeignKey("ComputerStore.Core.Entities.ProductImage", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ComputerStore.Core.Entities.ShoppingCartItem", b =>
+                {
+                    b.HasOne("ComputerStore.Core.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ComputerStore.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ComputerStore.Core.Entities.User", b =>
@@ -260,7 +400,7 @@ namespace ComputerStore.Infrastructure.Migrations
                     b.HasOne("ComputerStore.Core.Entities.Role", "Role")
                         .WithMany("Users")
                         .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Role");

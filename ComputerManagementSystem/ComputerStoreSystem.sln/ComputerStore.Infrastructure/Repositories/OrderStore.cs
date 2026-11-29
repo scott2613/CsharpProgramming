@@ -38,9 +38,10 @@ public sealed class OrderStore(ApplicationDbContext db) : IOrderStore
             UnitPrice = d.UnitPrice
         }).ToList()
     });
-    public Task<List<OrderSummaryDto>> ListAsync(string? search, string? phone, CancellationToken ct)
+    public Task<List<OrderSummaryDto>> ListAsync(string? search, string? phone, CancellationToken ct, int? userId = null)
     {
         var query = db.Orders.AsNoTracking().AsQueryable();
+        if (userId.HasValue) query = query.Where(o => o.UserId == userId.Value);
         if (!string.IsNullOrWhiteSpace(phone))
         {
             var term = phone.Trim();
